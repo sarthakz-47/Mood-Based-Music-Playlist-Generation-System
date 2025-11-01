@@ -1,0 +1,509 @@
+1)face-api.js
+2)face-api.js.map
+3)face-api.min.js
+4)facedetection.html->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face API Project</title>
+    <script defer src="face-api.min.js"></script>
+    <script defer src="script.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div> <video id="video" width="640" height="480" autoplay muted></video></div>
+    </div>
+    <div class="sub-container">
+        <button id="toggleButton" class="primarybtn">Start Camera</button>
+        <input type="text" name="expression" id="expressionBox">
+        <button class="search primarybtn" id="search">Search</button>
+    </div>
+    <div id="emotions">
+        <button id="happy" class="emotion-button">Happy</button>
+        <button id="sad" class="emotion-button">Sad</button>
+        <button id="angry" class="emotion-button">Angry</button>
+        <button id="neutral" class="emotion-button">Neutral</button>
+        <button id="surprise" class="emotion-button">Surprise</button>
+        <button id="fearful" class="emotion-button">Fearful</button>
+    </div>
+    <div id="recommendations" class="recommendations-container"></div>
+
+</body>
+</html>
+
+5)index.html->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emotion based music recommendation application</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="homepage">
+        <h1 class="maintext">Emotion Based Music Recommendation System</h1>
+        <a href="facedetection.html" class="primarybtn getstarted">Get Started</a>
+    </div>
+</body>
+</html>
+
+6)script.js->
+const video = document.getElementById("video");
+const toggleButton = document.getElementById("toggleButton");
+const expressionBox = document.getElementById("expressionBox");
+
+let isCameraOn = false;
+let stream;
+
+Promise.all([
+  faceapi.nets.tinyFaceDetector.loadFromUri("/models"),
+  faceapi.nets.faceLandmark68Net.loadFromUri("/models"),
+  faceapi.nets.faceRecognitionNet.loadFromUri("/models"),
+  faceapi.nets.faceExpressionNet.loadFromUri("/models"),
+  faceapi.nets.ageGenderNet.loadFromUri("/models"),
+]).then(() => {
+  toggleButton.addEventListener("click", toggleCamera);
+});
+
+async function toggleCamera() {
+  if (isCameraOn) {
+    stopCamera();
+  } else {
+    await startCamera();
+  }
+}
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: false,
+    });
+    video.srcObject = stream;
+    isCameraOn = true;
+    toggleButton.textContent = "Stop Camera";
+    startDetection();
+  } catch (error) {
+    console.log(error);
+  }
+}
+
+function stopCamera() {
+  stream.getTracks().forEach(track => track.stop());
+  video.srcObject = null;
+  isCameraOn = false;
+  toggleButton.textContent = "Start Camera";
+}
+
+function startDetection() {
+  video.addEventListener("play", () => {
+    const existingCanvas = document.querySelector('canvas');
+    if(existingCanvas) {
+      existingCanvas.remove();
+    }
+
+    const canvas = faceapi.createCanvasFromMedia(video);
+    document.body.append(canvas);
+
+    faceapi.matchDimensions(canvas, { height: video.height, width: video.width });
+
+    const interval = setInterval(async () => {
+      if (!isCameraOn) {
+        clearInterval(interval);
+        canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+
+      const detections = await faceapi
+        .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceExpressions()
+        .withAgeAndGender();
+
+      canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+
+      const resizedDetections = faceapi.resizeResults(detections, {
+        height: video.height,
+        width: video.width,
+      });
+
+      faceapi.draw.drawDetections(canvas, resizedDetections);
+      faceapi.draw.drawFaceLandmarks(canvas, resizedDetections);
+      faceapi.draw.drawFaceExpressions(canvas, resizedDetections);
+
+      resizedDetections.forEach(detection => {
+        const box = detection.detection.box;
+        const drawBox = new faceapi.draw.DrawBox(box, {
+          label: `${Math.round(detection.age)} year old ${detection.gender}`,
+        });
+        drawBox.draw(canvas);
+
+        const expressions = detection.expressions;
+        const maxValue = Math.max(...Object.values(expressions));
+        const dominantExpression = Object.keys(expressions).filter(
+          (item) => expressions[item] === maxValue
+        )[0];
+
+        expressionBox.value = `${dominantExpression}`;
+      });
+    }, 100);
+  });
+}
+
+const emotionGenreMapping = {
+  happy: ['happy', 'latino', 'pop'],
+  sad: ['sad', 'acoustic', 'blues'],
+  angry: ['metal', 'rock', 'punk'],
+  neutral: ['pop', 'classical', 'jazz'],
+  surprise: ['electronic', 'k-pop', 'dance'],
+  fearful: ['classical', 'ambient', 'new-age']
+};
+
+async function getRecommendations(emotion) {
+    try {
+      const token = YOUR_SPOTIFY_TOKEN; 
+      const response = await fetch(`https://api.spotify.com/v1/search?q=${emotion}&type=track&limit=50`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await response.json();
+      displayRecommendations(data.tracks.items);
+    } catch (error) {
+      console.error('Error fetching recommendations:', error);
+    }
+  }
+  
+
+function displayRecommendations(tracks) {
+  const recommendationsDiv = document.getElementById('recommendations');
+  recommendationsDiv.innerHTML = ''; // Clear previous recommendations
+  let rowDiv = document.createElement('div');
+  rowDiv.classList.add('row');
+
+  tracks.forEach((track, index) => {
+    if (index > 0 && index % 4 === 0) {
+      recommendationsDiv.appendChild(rowDiv);
+      rowDiv = document.createElement('div');
+      rowDiv.classList.add('row');
+    }
+
+    const trackElement = document.createElement('div');
+    trackElement.classList.add('track');
+
+    const imageElement = document.createElement('img');
+    imageElement.src = track.album.images[0].url;
+    imageElement.alt = track.name;
+    imageElement.classList.add('song-image');
+    trackElement.appendChild(imageElement);
+
+    const nameElement = document.createElement('p');
+    nameElement.textContent = track.name;
+    nameElement.classList.add('song-name');
+    trackElement.appendChild(nameElement);
+
+    imageElement.addEventListener('click', () => {
+      openSpotify(track.external_urls.spotify);
+    });
+
+    rowDiv.appendChild(trackElement);
+  });
+  recommendationsDiv.appendChild(rowDiv);
+}
+
+function openSpotify(spotifyUrl) {
+  window.open(spotifyUrl, '_blank');
+}
+
+// Event listeners for emotion buttons
+document.getElementById('search').addEventListener('click', () => getRecommendations(expressionBox.value));
+document.getElementById('happy').addEventListener('click', () => getRecommendations('happy'));
+document.getElementById('sad').addEventListener('click', () => getRecommendations('sad'));
+document.getElementById('angry').addEventListener('click', () => getRecommendations('angry'));
+document.getElementById('neutral').addEventListener('click', () => getRecommendations('neutral'));
+document.getElementById('surprise').addEventListener('click', () => getRecommendations('surprise'));
+document.getElementById('fearful').addEventListener('click', () => getRecommendations('fearful'));
+
+7)style.css->
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
+
+body {
+    margin: 0;
+    padding: 0;
+    width: 100vw;
+    height: 100vh;
+    box-sizing: border-box;
+    font-family: "Poppins", sans-serif;
+    background-image: linear-gradient(to right, #b20ad4 0%, #9733EE 51%, #DA22FF 100%);
+}
+
+.homepage {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background-image: linear-gradient(to right, #DA22FF 0%, #9733EE 51%, #DA22FF 100%);
+    position: relative;
+}
+
+.maintext {
+    font-family: "Anton", sans-serif;
+    font-size: 5rem;
+    text-align: center;
+}
+
+.primarybtn {
+    background-image: linear-gradient(to right, #338aee 0%, #338aee 51%, #338aee 100%);
+    padding: 15px 45px;
+    text-align: center;
+    color: black;
+    font-size: 1.2rem;
+    border-radius: 20px;
+    border: none;
+    text-decoration: none;
+    transition: 0.2s;
+    cursor: pointer;
+}
+
+.primarybtn:hover {
+    transform: scale(1.1);
+}
+
+.primarybtn:active {
+    transform: scale(1);
+    /* Added scale effect */
+    box-shadow: 0 0 10px #ccc;
+    /* Added shadow effect */
+}
+
+.getstarted {
+    position: absolute;
+    bottom: 60px;
+}
+
+video {
+    border: 2px solid black;
+}
+
+canvas {
+    position: absolute;
+    top: 70px;
+    left: 400px;
+}
+
+#expressionBox {
+    padding: 10px 10px;
+    width: 300px;
+    font-size: 18px;
+}
+
+.sub-container {
+    display: flex;
+    gap: 20px;
+    justify-content: center;
+    align-items: center;
+}
+
+.container {
+    width: 100vw;
+    height: 80vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+}
+
+
+
+/* deepu */
+/* CSS styles for emotion buttons */
+#emotions {
+    margin-top: 30px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.emotion-button {
+    margin: 10px;
+    padding: 15px 30px;
+    font-size: 18px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+}
+
+.emotion-button:hover {
+    background-color: #ddd;
+}
+
+/* Emotion button colors */
+#happy {
+    background-color: #FFD700;
+}
+
+#sad {
+    background-color: #4169E1;
+}
+
+#angry {
+    background-color: #FF6347;
+}
+
+#neutral {
+    background-color: #A9A9A9;
+}
+
+#surprise {
+    background-color: #FFA500;
+}
+
+#fearful {
+    background-color: #4B0082;
+}
+
+
+
+/* CSS styles for music recommendations */
+.track {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 200px;
+    /* Adjust track width as needed */
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    background-color: #fff;
+}
+
+.song-image {
+    width: 200px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.song-name {
+    margin-top: 10px;
+}
+
+.recommendations-container {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 20px;
+
+}
+
+.track {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 250px;
+    padding: 10px;
+    font-weight: bold;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    background-color: #fff;
+    background-image: linear-gradient(45deg,
+            hsl(191, 100%, 86%) 0%,
+            hsl(189, 80%, 84%) 11%,
+            hsl(187, 84%, 83%) 22%,
+            hsl(185deg 87% 82%) 33%,
+            hsl(184deg 90% 82%) 44%,
+            hsl(182deg 92% 81%) 56%,
+            hsl(175deg 95% 81%) 67%,
+            hsl(170deg 96% 80%) 78%,
+            hsl(165deg 98% 80%) 89%,
+            hsl(160deg 98% 76%) 100%);
+}
+
+.song-image {
+    max-width: 300px;
+    height: 250px;
+    object-fit: cover;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.song-name {
+    margin-top: 10px;
+}
+
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-around;
+    gap: 20px;
+    margin-top: 20px;
+}
+
+8)README.md->
+# Emotion-Based Music Recommendation Application
+
+
+## Overview
+
+This project is a web application that uses facial recognition to analyze user emotions and provide music recommendations based on their mood. The application leverages the Face API for emotion detection and the Spotify API for song recommendations.
+
+## Features
+
+- **Real-time Facial Expression Recognition:** Captures user’s facial expressions using the webcam.
+- **Emotion Detection:** Identifies the user's emotional state (e.g., happy, sad, angry) through facial expressions.
+- **Music Recommendations:** Suggests songs from Spotify based on detected emotions.
+- **Spotify Integration:** Utilizes the Spotify API to fetch and play songs.
+
+## Technologies Used
+
+- **HTML:** For structuring the web application.
+- **CSS:** For styling the application.
+- **JavaScript:** For functionality and interaction.
+- **Face API:** For facial expression recognition.
+- **Spotify API:** For music recommendations and playback.
+
+## Getting Started
+
+### Prerequisites
+
+- Basic understanding of HTML, CSS, and JavaScript.
+- A Spotify Developer account for API access.
+- A Face API account for facial recognition.
+
+### Installation
+
+1. **Clone the Repository:**
+
+   ```bash
+   git clone https://github.com/charanteja-7/emotion-based-music-recommendation-system.git
+   ```
+
+2. **Set Up API Keys:**
+
+   - **Face API:** Follow the https://justadudewhohacks.github.io/face-api.js/docs/index.html
+   - **Spotify API:** Follow the [Spotify Developer documentation](https://developer.spotify.com/documentation/web-api/) to create an application and obtain your API credentials.
+
+
+
+### Usage
+
+1. **Start the Application:**
+
+   Open the `index.html` file in a web browser. Ensure you grant the browser permission to access your camera.
+
+2. **Interact with the App:**
+
+   - The application will open the camera and start recognizing your facial expressions.
+   - Based on your emotions, it will suggest songs and provide playback options.
+
+## Acknowledgements
+
+- **Face API:** For providing the facial recognition capabilities.
+- **Spotify API:** For offering a vast library of music.
+- **Open Source Libraries:** Various libraries and frameworks used in the development of this project.

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emotion Detection & Music Recommendation</title>
+
+    <!-- Face detection and main script -->
+    <script defer src="face-api.min.js"></script>
+    <script defer src="script.js"></script>
+
+    <!-- CSS file -->
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar">
+        <div class="nav-content">
+            <!-- Website Logo -->
+            <a href="index.html" class="nav-logo">
+                <svg class="logo-icon" ...>...</svg>
+                <span>Moodify</span>
+            </a>
+
+            <!-- Button to switch between light/dark theme -->
+            <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
+                <svg class="sun-icon" ...>...</svg>
+                <svg class="moon-icon" ...>...</svg>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Error message popup -->
+    <div id="errorToast" class="error-toast">
+        <svg class="toast-icon" ...>...</svg>
+        <span id="errorMessage"></span>
+    </div>
+
+    <!-- Success message popup -->
+    <div id="successToast" class="success-toast">
+        <svg class="toast-icon" ...>...</svg>
+        <span id="successMessage"></span>
+    </div>
+
+    <div class="main-container">
+        <!-- Main section: Emotion detection and display -->
+        <div class="detection-section">
+            <div class="video-card">
+                <div class="card-header">
+                    <h2 class="card-title">Live Emotion Detection</h2>
+                    <!-- Shows camera status -->
+                    <div class="status-indicator">
+                        <span class="status-dot"></span>
+                        <span class="status-text">Ready</span>
+                    </div>
+                </div>
+
+                <!-- Video feed for face detection -->
+                <div class="container">
+                    <div>
+                        <video id="video" width="640" height="480" autoplay muted></video>
+                    </div>
+                </div>
+
+                <!-- Button to start/stop the camera -->
+                <div class="sub-container">
+                    <button id="toggleButton" class="primarybtn camera-btn">
+                        <svg class="btn-icon" ...>...</svg>
+                        <span>Start Camera</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panel showing detected emotion -->
+            <div class="emotion-panel">
+                <div class="panel-header">
+                    <h3 class="panel-title">Detected Emotion</h3>
+                </div>
+                <div class="current-emotion-display">
+                    <!-- Emoji and text box showing current emotion -->
+                    <div class="emotion-icon-large">😊</div>
+                    <input type="text" id="expressionBox" readonly>
+                </div>
+
+                <!-- Button to find music based on emotion -->
+                <button class="search primarybtn" id="search">
+                    <svg class="btn-icon" ...>...</svg>
+                    <span>Find Music</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Section to choose mood manually -->
+        <div class="emotions-section">
+            <h2 class="section-title">Or Choose Your Mood</h2>
+            <div id="emotions" class="emotions-grid">
+                <!-- Each button represents a mood -->
+                <button id="happy" class="emotion-button" data-emotion="happy">😊 Happy</button>
+                <button id="sad" class="emotion-button" data-emotion="sad">😢 Sad</button>
+                <button id="angry" class="emotion-button" data-emotion="angry">😠 Angry</button>
+                <button id="neutral" class="emotion-button" data-emotion="neutral">😐 Neutral</button>
+                <button id="surprise" class="emotion-button" data-emotion="surprise">😲 Surprise</button>
+                <button id="fearful" class="emotion-button" data-emotion="fearful">😨 Fearful</button>
+            </div>
+        </div>
+
+        <!-- Favorite songs section (hidden until used) -->
+        <div id="favoritesSection" class="favorites-section" style="display: none;">
+            <div class="section-header">
+                <h2 class="section-title">My Favorites</h2>
+                <!-- Button to clear all favorite songs -->
+                <button id="clearFavorites" class="clear-btn">
+                    <svg class="btn-icon" ...>...</svg>
+                    <span>Clear All</span>
+                </button>
+            </div>
+            <div id="favoritesContainer" class="recommendations-container"></div>
+        </div>
+
+        <!-- Loading message while searching for songs -->
+        <div id="loadingState" class="loading-state" style="display: none;">
+            <div class="loading-spinner"></div>
+            <p class="loading-text">Finding perfect tracks for your mood...</p>
+        </div>
+
+        <!-- Recommended songs section -->
+        <div id="recommendationsSection" style="display: none;">
+            <div class="section-header">
+                <h2 class="section-title">Recommended For You</h2>
+                <span id="trackCount" class="track-count"></span>
+            </div>
+            <div id="recommendations" class="recommendations-container"></div>
+        </div>
+    </div>
+</body>
+
+</html>
